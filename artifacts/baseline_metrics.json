@@ -1,0 +1,84 @@
+{
+  "split": {
+    "seed": 42,
+    "development_train_sentences": 2433,
+    "validation_sentences": 608
+  },
+  "aspect_training_prevalence": {
+    "aspect_food": 0.4127,
+    "aspect_service": 0.1981,
+    "aspect_price": 0.1044,
+    "aspect_ambience": 0.1385,
+    "aspect_miscellaneous": 0.3683
+  },
+  "majority_sentiment_by_category": {
+    "food": "positive",
+    "service": "positive",
+    "price": "positive",
+    "ambience": "positive",
+    "anecdotes/miscellaneous": "positive"
+  },
+  "frequency_aspect_baseline": {
+    "micro_f1": 0.0,
+    "macro_f1": 0.0,
+    "per_category": {
+      "food": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "service": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "price": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ambience": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "anecdotes/miscellaneous": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  },
+  "keyword_aspect_baseline": {
+    "micro_f1": 0.5431,
+    "macro_f1": 0.572,
+    "per_category": {
+      "food": {
+        "precision": 0.8239,
+        "recall": 0.5132,
+        "f1": 0.6324
+      },
+      "service": {
+        "precision": 0.9726,
+        "recall": 0.6174,
+        "f1": 0.7553
+      },
+      "price": {
+        "precision": 0.8864,
+        "recall": 0.5821,
+        "f1": 0.7027
+      },
+      "ambience": {
+        "precision": 0.4607,
+        "recall": 0.4362,
+        "f1": 0.4481
+      },
+      "anecdotes/miscellaneous": {
+        "precision": 0.5521,
+        "recall": 0.2265,
+        "f1": 0.3212
+      }
+    }
+  },
+  "majority_sentiment_baseline_macro_f1": 0.1852
+}

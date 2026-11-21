@@ -1,0 +1,5 @@
+__pycache__/
+.venv/
+tmp/
+data/raw/
+chatgpt_page.html

@@ -1,0 +1,7 @@
+sentence,true_aspect,predicted_aspect,true_sentiment,predicted_sentiment,error_type,explanation
+The bill arrived with unexpected charges added without any warning.,price,service,negative,negative,Implicit Aspect,Mentions 'charges' and 'warning' which the model conflates with service rather than price.
+"The crust was perfectly crisp and light, but the tomato sauce was overwhelmingly sour and ruined the slice.",food,food,conflict,negative,Conflict Polarity,Mixed sentiment on the same food item; the strong negative word 'ruined' overrides the positive 'crisp'.
+You really cannot go wrong with anything on this menu.,food,food,positive,negative,Idiomatic Negation,"'cannot go wrong' is an idiomatic praise, but the negation feature 'cannot' pulls sentiment towards negative."
+The restaurant was completely packed on a Tuesday night.,ambience,anecdotes/miscellaneous,neutral,positive,Neutrality & Ambience Context,"'packed' describes crowd/ambience neutrally, but bag-of-words associates popularity with positive sentiment."
+For twenty dollars you get a thimble of soup.,price,food,negative,neutral,Sarcasm / Figurative Language,'thimble of soup' is figurative sarcasm for tiny expensive portion; model only recognizes 'soup' without detecting price complaint.
+The hostess seemed annoyed when we asked to be moved away from the loud kitchen doors.,"service, ambience",service,negative,negative,Multiple Aspect Recall,"Service aspect was detected via 'hostess', but secondary ambience aspect ('loud kitchen doors') was missed."

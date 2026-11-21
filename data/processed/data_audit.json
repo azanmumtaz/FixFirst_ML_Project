@@ -1,0 +1,51 @@
+{
+  "train": {
+    "sentence_count": 3041,
+    "sentences_without_category_labels": 0,
+    "empty_text_records": 0,
+    "category_label_count": 3713,
+    "category_counts": {
+      "food": 1232,
+      "service": 597,
+      "price": 321,
+      "ambience": 431,
+      "anecdotes/miscellaneous": 1132
+    },
+    "polarity_counts": {
+      "positive": 2179,
+      "negative": 839,
+      "neutral": 500,
+      "conflict": 195
+    },
+    "duplicate_text_audit": {
+      "duplicate_text_groups": 6,
+      "records_in_duplicate_text_groups": 12
+    }
+  },
+  "test": {
+    "sentence_count": 800,
+    "sentences_without_category_labels": 0,
+    "empty_text_records": 0,
+    "category_label_count": 1025,
+    "category_counts": {
+      "food": 418,
+      "service": 172,
+      "price": 83,
+      "ambience": 118,
+      "anecdotes/miscellaneous": 234
+    },
+    "polarity_counts": {
+      "positive": 657,
+      "negative": 222,
+      "neutral": 94,
+      "conflict": 52
+    },
+    "duplicate_text_audit": {
+      "duplicate_text_groups": 0,
+      "records_in_duplicate_text_groups": 0
+    }
+  },
+  "train_test_duplicate_audit": {
+    "exact_text_matches": 1
+  }
+}

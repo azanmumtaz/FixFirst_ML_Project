@@ -1,0 +1,37 @@
+{
+  "overlap_training_records_removed": 1,
+  "cross_validation": {
+    "naive_bayes": {
+      "aspect_macro_f1": 0.386,
+      "sentiment_macro_f1": 0.248,
+      "mean": 0.317
+    },
+    "logistic_regression": {
+      "aspect_macro_f1": 0.7843,
+      "sentiment_macro_f1": 0.455,
+      "mean": 0.6197
+    },
+    "linear_svm": {
+      "aspect_macro_f1": 0.6718,
+      "sentiment_macro_f1": 0.3502,
+      "mean": 0.511
+    }
+  },
+  "selected_model": "logistic_regression",
+  "test_aspect_micro_f1": 0.8406,
+  "test_aspect_macro_f1": 0.8222,
+  "test_aspect_per_category_f1": {
+    "food": 0.9,
+    "service": 0.8863,
+    "price": 0.8212,
+    "ambience": 0.7368,
+    "anecdotes/miscellaneous": 0.7666
+  },
+  "test_sentiment_macro_f1_by_category": {
+    "food": 0.5353,
+    "service": 0.4592,
+    "price": 0.5009,
+    "ambience": 0.4391,
+    "anecdotes/miscellaneous": 0.5554
+  }
+}
