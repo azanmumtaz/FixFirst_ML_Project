@@ -1,6 +1,6 @@
 import unittest
 from src.data import CATEGORIES, CATEGORY_COLUMNS, normalise_whitespace
-from src.predict import load, predict_text, stem_word
+from src.predict import load, predict_text, split_into_clauses
 
 class TestFixFirstPipeline(unittest.TestCase):
     def test_categories(self):
@@ -16,37 +16,52 @@ class TestFixFirstPipeline(unittest.TestCase):
         cleaned = normalise_whitespace(raw)
         self.assertEqual(cleaned, "The food was amazing!")
 
-    def test_stem_word_plurals(self):
-        # -ies -> -y
-        self.assertIn("pastry", stem_word("pastries"))
-        self.assertIn("curry", stem_word("curries"))
-        # -es -> base
-        self.assertIn("sandwich", stem_word("sandwiches"))
-        self.assertIn("dish", stem_word("dishes"))
-        # -s -> base
-        self.assertIn("burger", stem_word("burgers"))
-        self.assertIn("steak", stem_word("steaks"))
+    def test_split_into_clauses(self):
+        # Conjunction split
+        c1 = split_into_clauses("Food was great but service was bad")
+        self.assertEqual(len(c1), 2)
+        # Comma split
+        c2 = split_into_clauses("Food was great, service was bad")
+        self.assertEqual(len(c2), 2)
+        # Semicolon split
+        c3 = split_into_clauses("Food was great; service was bad")
+        self.assertEqual(len(c3), 2)
+        # Em-dash split
+        c4 = split_into_clauses("Food was great — service was bad")
+        self.assertEqual(len(c4), 2)
 
-    def test_end_to_end_contrast_and_plurals(self):
+    def test_end_to_end_predictions(self):
         bundle = load()
         
-        # Test 1: Standard contrast review
-        res1 = predict_text("The food was delicious, but the service was terrible.", bundle)
-        cats1 = {p["category"]: p["sentiment"] for p in res1}
-        self.assertEqual(cats1.get("food"), "positive")
-        self.assertEqual(cats1.get("service"), "negative")
+        # 1. Conjunction test
+        res1 = predict_text("The food was extraordinary, but the service was painfully slow.", bundle)
+        pairs1 = [(p["category"], p["sentiment"]) for p in res1]
+        self.assertIn(("food", "positive"), pairs1)
+        self.assertIn(("service", "negative"), pairs1)
 
-        # Test 2: Plural ending in -ies (pastries)
-        res2 = predict_text("The pastries were heavenly, but the waiter was rude.", bundle)
-        cats2 = {p["category"]: p["sentiment"] for p in res2}
-        self.assertEqual(cats2.get("food"), "positive")
-        self.assertEqual(cats2.get("service"), "negative")
+        # 2. Comma-separated test
+        res2 = predict_text("The risotto was heavenly, the waiter was completely inattentive.", bundle)
+        pairs2 = [(p["category"], p["sentiment"]) for p in res2]
+        self.assertIn(("food", "positive"), pairs2)
+        self.assertIn(("service", "negative"), pairs2)
 
-        # Test 3: Plural ending in -es (sandwiches)
-        res3 = predict_text("The sandwiches were fresh, but the ambience was bad.", bundle)
-        cats3 = {p["category"]: p["sentiment"] for p in res3}
-        self.assertEqual(cats3.get("food"), "positive")
-        self.assertEqual(cats3.get("ambience"), "negative")
+        # 3. Semicolon test
+        res3 = predict_text("The pizza was great; the room was terribly dirty.", bundle)
+        pairs3 = [(p["category"], p["sentiment"]) for p in res3]
+        self.assertIn(("food", "positive"), pairs3)
+        self.assertIn(("ambience", "negative"), pairs3)
+
+        # 4. Em-dash test
+        res4 = predict_text("Delicious burgers — awful music and noisy crowd.", bundle)
+        pairs4 = [(p["category"], p["sentiment"]) for p in res4]
+        self.assertIn(("food", "positive"), pairs4)
+        self.assertIn(("ambience", "negative"), pairs4)
+
+        # 5. User's exact test review
+        res5 = predict_text("Burgers were delicious but ambience was bad", bundle)
+        pairs5 = [(p["category"], p["sentiment"]) for p in res5]
+        self.assertIn(("food", "positive"), pairs5)
+        self.assertIn(("ambience", "negative"), pairs5)
 
 if __name__ == "__main__":
     unittest.main()

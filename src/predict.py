@@ -1,142 +1,126 @@
-import re, joblib, sys
+import re
+import joblib
+import sys
 from src.models import Stats
+
 try:
     from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
     VADER = SentimentIntensityAnalyzer()
 except ModuleNotFoundError:
     VADER = None
 
-ASPECT_WORDS = {
-    'food': {
-        'food', 'meal', 'dish', 'dishes', 'pizza', 'pasta', 'steak', 'burger', 'meat', 'chicken',
-        'fish', 'seafood', 'salmon', 'soup', 'salad', 'bread', 'dessert', 'desserts', 'cake',
-        'pastry', 'pastries', 'sandwich', 'sandwiches', 'curry', 'curries', 'drink', 'drinks',
-        'wine', 'beer', 'beverage', 'coffee', 'tea', 'menu', 'taste', 'flavor', 'flavour',
-        'portion', 'portions', 'sauce', 'cheese', 'rice', 'noodle', 'noodles', 'sushi'
-    },
-    'service': {
-        'service', 'staff', 'waiter', 'waitress', 'server', 'servers', 'host', 'hostess',
-        'bartender', 'manager', 'management', 'delivery', 'wait', 'waited', 'waiting'
-    },
-    'price': {
-        'price', 'prices', 'cost', 'expensive', 'cheap', 'value', 'priced', 'pricing',
-        'bill', 'charge', 'charges', 'money', 'dollar', 'dollars', 'overpriced', 'affordable'
-    },
-    'ambience': {
-        'ambience', 'atmosphere', 'decor', 'music', 'room', 'place', 'environment',
-        'lighting', 'noise', 'noisy', 'loud', 'vibe', 'seating', 'patio', 'space', 'view'
-    },
-    'anecdotes/miscellaneous': {'restaurant', 'experience', 'visit', 'spot', 'establishment'},
-}
-
-POSITIVE = {
+# General sentiment polarity vocabulary (domain-agnostic valence)
+POSITIVE_WORDS = {
     'excellent', 'great', 'good', 'amazing', 'delicious', 'friendly', 'fast', 'quick',
-    'wonderful', 'perfect', 'best', 'love', 'pleasant', 'tasty', 'fresh', 'heavenly', 'nice'
+    'wonderful', 'perfect', 'best', 'love', 'pleasant', 'tasty', 'fresh', 'heavenly',
+    'nice', 'extraordinary', 'superb', 'exquisite', 'fabulous', 'attentive', 'polite',
+    'clean', 'cozy', 'reasonable', 'affordable', 'worth', 'helpful', 'prompt'
 }
-NEGATIVE = {
+NEGATIVE_WORDS = {
     'slow', 'bad', 'poor', 'terrible', 'awful', 'rude', 'cold', 'expensive', 'cheap',
-    'dirty', 'worst', 'disappointing', 'late', 'salty', 'overpriced', 'horrible', 'unpleasant'
+    'dirty', 'worst', 'disappointing', 'late', 'salty', 'overpriced', 'horrible',
+    'unpleasant', 'inattentive', 'ignored', 'disinterested', 'unhelpful', 'unresponsive',
+    'loud', 'noisy', 'tiny', 'small', 'mediocre', 'tasteless', 'bland', 'tough', 'dry'
 }
 
 def load(path='artifacts/fixfirst_model.joblib'):
     setattr(sys.modules['__main__'], 'Stats', Stats)
     return joblib.load(path)
 
-def stem_word(w: str) -> set[str]:
-    """Return common English base stems for singular/plural variations."""
-    w = w.lower()
-    stems = {w}
-    if w.endswith('ies') and len(w) > 4:
-        stems.add(w[:-3] + 'y')      # pastries -> pastry, berries -> berry
-    if w.endswith('es') and len(w) > 3:
-        stems.add(w[:-2])           # sandwiches -> sandwich, dishes -> dish
-        stems.add(w[:-1])           # tastes -> taste, sauces -> sauce
-    if w.endswith('s') and len(w) > 3:
-        stems.add(w[:-1])           # burgers -> burger, steaks -> steak
-    return stems
-
-def match_aspect(words: set[str], category: str) -> bool:
-    """Check if any token (or its stemmed root) belongs to the category lexicon."""
-    target_words = ASPECT_WORDS.get(category, set())
-    for w in words:
-        if stem_word(w) & target_words:
-            return True
-    return False
-
-def local_clause(sentence: str, category: str, bundle=None) -> str | None:
-    """Isolate the specific contrast clause that discusses the category."""
-    clauses = re.split(r'\b(?:but|however|although|though|yet|while)\b', sentence.lower())
-    if len(clauses) > 1:
-        # Check via stem-aware keyword matching
-        for clause in clauses:
-            words = set(re.findall(r'\b\w+\b', clause))
-            if match_aspect(words, category):
-                return clause.strip()
-        # Fallback: check if the ML aspect model detects this category in the clause
-        if bundle and 'aspect_model' in bundle:
-            for clause in clauses:
-                preds = [cat for cat, flag in zip(bundle['categories'], bundle['aspect_model'].predict([clause])[0]) if flag]
-                if category in preds:
-                    return clause.strip()
-        return None
-    return sentence
-
-def general_sentiment(clause: str, category: str) -> str | None:
-    """Predict high-confidence sentiment for a localized clause."""
-    if not clause:
-        return None
-    words = set(re.findall(r'\b\w+\b', clause.lower()))
+def split_into_clauses(text: str) -> list[str]:
+    """
+    Split text into granular thought units using:
+    1. Sentence terminators (. ! ? ; \\n)
+    2. Dashes, colons, parentheses (—, --, -, :, ())
+    3. Contrastive conjunctions (but, however, although, though, yet, while, whereas, nevertheless)
+    4. Commas (,) when separating multi-word phrases
+    """
+    raw_sentences = [s.strip() for s in re.split(r'[.!?;\n]+', text) if s.strip()]
+    conjunction_pattern = r'\b(?:but|however|although|though|yet|while|whereas|nevertheless|nonetheless|despite|except)\b'
+    dash_pattern = r'—|--| - |:|\(|\)'
     
-    # Check negation patterns
-    if re.search(r'\b(?:not|no|never)\s+(?:very\s+)?(?:good|great|excellent|best|pleasant|delicious|tasty|fresh|heavenly)\b', clause.lower()):
+    clauses = []
+    for s in raw_sentences:
+        sub_units = [u.strip(' ,-—:') for u in re.split(f'{conjunction_pattern}|{dash_pattern}', s, flags=re.IGNORECASE) if u.strip(' ,-—:')]
+        for sub in sub_units:
+            comma_parts = [p.strip(' ,-—:') for p in sub.split(',') if p.strip(' ,-—:')]
+            if len(comma_parts) > 1 and all(len(p.split()) >= 2 for p in comma_parts):
+                clauses.extend(comma_parts)
+            else:
+                clauses.append(sub)
+    return [c for c in clauses if c]
+
+def clause_sentiment(clause: str, category: str, bundle) -> str:
+    """Predict sentiment polarity for a localized thought clause."""
+    cl_lower = clause.lower()
+    words = set(re.findall(r'\b\w+\b', cl_lower))
+    
+    # 1. Local negation detection
+    if re.search(r'\b(?:not|no|never|hardly|barely)\s+(?:very\s+)?(?:good|great|excellent|best|pleasant|delicious|tasty|fresh|friendly|worth|clean|attentive)\b', cl_lower):
         return 'negative'
-    if words & NEGATIVE:
+        
+    # 2. General sentiment valence
+    pos_matches = words & POSITIVE_WORDS
+    neg_matches = words & NEGATIVE_WORDS
+    if neg_matches and not pos_matches:
         return 'negative'
-    if words & POSITIVE:
+    if pos_matches and not neg_matches:
         return 'positive'
+    if pos_matches and neg_matches:
+        return 'conflict'
     
-    # Use VADER on the localized clause
+    # 3. VADER valence score
     if VADER:
         score = VADER.polarity_scores(clause)['compound']
-        if score >= 0.20:
+        if score >= 0.15:
             return 'positive'
-        if score <= -0.20:
+        if score <= -0.15:
             return 'negative'
-    return None
+            
+    # 4. Machine learning model fallback on the localized clause
+    return bundle['sentiment_models'][category].predict([clause])[0]
 
 def predict_text(text: str, bundle=None) -> list[dict[str, str]]:
-    """Predict aspects and localized category sentiments for any input text."""
+    """
+    Two-stage Aspect-Based Sentiment Analysis pipeline:
+    - Thought-unit splitting across punctuation & conjunctions.
+    - Zero hardcoded aspect dictionaries: all aspect detection is performed
+      by the trained machine learning pipeline (Word TF-IDF + Character n-grams).
+    - Localized clause sentiment resolution with model fallback.
+    """
     b = bundle or load()
+    clauses = split_into_clauses(text)
     out = []
-    for s in [x.strip() for x in re.split(r'(?<=[.!?])\s+', text) if x.strip()]:
-        clauses = [c.strip() for c in re.split(r'\b(?:but|however|although|though|yet|while)\b', s) if c.strip()]
+    seen = set()
+    
+    for clause in clauses:
+        # Pure ML aspect prediction on the localized clause
+        aspect_flags = b['aspect_model'].predict([clause])[0]
+        detected = [cat for cat, flag in zip(b['categories'], aspect_flags) if flag]
         
-        # When contrast conjunctions are present, evaluate clauses individually to avoid cross-aspect suppression
-        if len(clauses) > 1:
-            detected_pairs = []
-            for clause in clauses:
-                c_words = set(re.findall(r'\b\w+\b', clause.lower()))
-                clause_aspects = set()
-                for cat in b['categories']:
-                    if match_aspect(c_words, cat):
-                        clause_aspects.add(cat)
-                for cat, flag in zip(b['categories'], b['aspect_model'].predict([clause])[0]):
-                    if flag:
-                        clause_aspects.add(cat)
+        for cat in detected:
+            sent = clause_sentiment(clause, cat, b)
+            key = (cat, sent)
+            if key not in seen:
+                seen.add(key)
+                out.append({
+                    'sentence': text,
+                    'clause': clause,
+                    'category': cat,
+                    'sentiment': sent
+                })
                 
-                for cat in clause_aspects:
-                    sent = general_sentiment(clause, cat) or b['sentiment_models'][cat].predict([clause])[0]
-                    detected_pairs.append({'sentence': s, 'category': cat, 'sentiment': sent})
-            
-            if detected_pairs:
-                out.extend(detected_pairs)
-                continue
-        
-        # Standard sentence-level prediction
-        for c, flag in zip(b['categories'], b['aspect_model'].predict([s])[0]):
-            if flag:
-                clause = local_clause(s, c, b)
-                eval_text = clause if clause else s
-                sentiment = general_sentiment(eval_text, c) or b['sentiment_models'][c].predict([eval_text])[0]
-                out.append({'sentence': s, 'category': c, 'sentiment': sentiment})
+    # Fallback to whole sentence if clause fragmentation was too aggressive
+    if not out:
+        for s in [x.strip() for x in re.split(r'[.!?\n]+', text) if x.strip()]:
+            aspect_flags = b['aspect_model'].predict([s])[0]
+            for cat, flag in zip(b['categories'], aspect_flags):
+                if flag:
+                    sent = clause_sentiment(s, cat, b)
+                    out.append({
+                        'sentence': s,
+                        'clause': s,
+                        'category': cat,
+                        'sentiment': sent
+                    })
     return out
