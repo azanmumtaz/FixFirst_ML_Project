@@ -1,5 +1,32 @@
-__pycache__/
+# Python
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
 .venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs and temporary files
 tmp/
-data/raw/
+*.log
+*.err
 chatgpt_page.html
+
+# Raw dataset (not redistributed)
+data/raw/
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

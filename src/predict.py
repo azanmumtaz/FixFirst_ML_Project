@@ -81,46 +81,55 @@ def clause_sentiment(clause: str, category: str, bundle) -> str:
     return bundle['sentiment_models'][category].predict([clause])[0]
 
 def predict_text(text: str, bundle=None) -> list[dict[str, str]]:
+    """Predict aspect-sentiment pairs for every detected thought clause.
+
+    Repeated category/sentiment pairs are intentionally preserved because
+    each clause is useful evidence for the dashboard and complaint excerpts.
     """
-    Two-stage Aspect-Based Sentiment Analysis pipeline:
-    - Thought-unit splitting across punctuation & conjunctions.
-    - Zero hardcoded aspect dictionaries: all aspect detection is performed
-      by the trained machine learning pipeline (Word TF-IDF + Character n-grams).
-    - Localized clause sentiment resolution with model fallback.
-    """
+    if text is None:
+        return []
+    if not isinstance(text, str):
+        text = str(text)
+    if not text.strip():
+        return []
+
     b = bundle or load()
     clauses = split_into_clauses(text)
     out = []
-    seen = set()
-    
+
     for clause in clauses:
-        # Pure ML aspect prediction on the localized clause
         aspect_flags = b['aspect_model'].predict([clause])[0]
-        detected = [cat for cat, flag in zip(b['categories'], aspect_flags) if flag]
-        
+        detected = [
+            cat for cat, flag in zip(b['categories'], aspect_flags) if flag
+        ]
+
         for cat in detected:
             sent = clause_sentiment(clause, cat, b)
-            key = (cat, sent)
-            if key not in seen:
-                seen.add(key)
-                out.append({
-                    'sentence': text,
-                    'clause': clause,
-                    'category': cat,
-                    'sentiment': sent
-                })
-                
-    # Fallback to whole sentence if clause fragmentation was too aggressive
+            out.append({
+                'sentence': text,
+                'clause': clause,
+                'category': cat,
+                'sentiment': sent
+            })
+
+    # If clause fragmentation produced no aspect predictions, retry each
+    # original sentence as a whole to avoid losing longer-context signals.
     if not out:
-        for s in [x.strip() for x in re.split(r'[.!?\n]+', text) if x.strip()]:
-            aspect_flags = b['aspect_model'].predict([s])[0]
+        original_sentences = [
+            part.strip()
+            for part in re.split(r'[.!?\n]+', text)
+            if part.strip()
+        ]
+        for sentence in original_sentences:
+            aspect_flags = b['aspect_model'].predict([sentence])[0]
             for cat, flag in zip(b['categories'], aspect_flags):
                 if flag:
-                    sent = clause_sentiment(s, cat, b)
+                    sent = clause_sentiment(sentence, cat, b)
                     out.append({
-                        'sentence': s,
-                        'clause': s,
+                        'sentence': text,
+                        'clause': sentence,
                         'category': cat,
                         'sentiment': sent
                     })
+
     return out

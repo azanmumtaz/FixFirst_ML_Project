@@ -54,7 +54,7 @@ FixFirst_project/
 
 1. Write `src/data.py` to normalize whitespace while retaining negations (`not`, `never`, `no`) and `!`/`?`. Do not remove information casually.
 2. In `notebooks/02_features_and_nb.ipynb`, build word TF-IDF features (unigrams + bigrams). Then add character TF-IDF (for spelling variants and short expressions). Keep vectorizers inside a scikit-learn `Pipeline` so vocabulary and IDF are learned from training folds only.
-3. Add the six small numeric features: token count, character count, average token length, negation count, exclamation count, question-mark count. Use a `ColumnTransformer`/`FeatureUnion`; scale only where the chosen model needs it.
+3. The current implementation uses five small numeric features: token count, character count, negation count, exclamation count, and question-mark count. Average token length is not currently implemented. Use a `ColumnTransformer`/`FeatureUnion`; scale only where the chosen model needs it.
 4. Train one-vs-rest Multinomial Naive Bayes for the five aspect labels. Train a separate Multinomial Naive Bayes sentiment classifier for each category, using only that category's annotated examples.
 5. Evaluate aspect micro/macro precision, recall, F1 and per-category F1. Evaluate sentiment macro-F1 and confusion matrix using known categories (gold categories) first.
 

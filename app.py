@@ -4,6 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from src.predict import load, predict_text
+from src.analytics import build_review_level_summary
 
 st.set_page_config(
     page_title="FixFirst - Restaurant Feedback Analysis",
@@ -120,33 +121,27 @@ with tab1:
         st.write("")
         analyze_btn = st.button("🚀 Analyze Review", use_container_width=True, type="primary")
 
-    if analyze_btn and review_input.strip():
-        results = predict_text(review_input.strip(), model_bundle)
-        if not results:
-            st.info("ℹ️ No specific restaurant aspects were detected in this sentence.")
+    if analyze_btn:
+        if not review_input.strip():
+            st.warning("Please enter a customer review first.")
         else:
-            df_res = pd.DataFrame(results)
-            st.markdown("### 📋 Detected Aspects & Polarities")
-            
-            cols = st.columns(len(results))
-            for i, r in enumerate(results):
-                with cols[i % len(cols)]:
-                    cat = r["category"].title()
-                    sent = r["sentiment"]
-                    badge_class = f"badge-{sent}"
-                    st.markdown(
-                        f"""
-                        <div style="border:1px solid #e0e0e0; border-radius:8px; padding:12px; margin-bottom:10px;">
-                            <div style="font-size:1.1em; font-weight:bold; margin-bottom:5px;">🏷️ {cat}</div>
-                            <span class="{badge_class}">{sent.upper()}</span>
-                            <div style="color:#666; font-size:0.85em; margin-top:8px;">"{r['sentence']}"</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-            
-            with st.expander("View Raw Output Table"):
-                st.dataframe(df_res, use_container_width=True)
+            results = predict_text(review_input.strip(), model_bundle)
+            if not results:
+                st.info("No specific restaurant aspects were detected in this review.")
+            else:
+                df_res = pd.DataFrame(results)
+                st.markdown("### 📋 Detected Aspects & Polarities")
+
+                result_cols = st.columns(min(len(results), 3))
+                for i, result in enumerate(results):
+                    with result_cols[i % len(result_cols)]:
+                        with st.container(border=True):
+                            st.markdown(f"**{result['category'].title()}**")
+                            st.caption(result['sentiment'].upper())
+                            st.write(result['clause'])
+
+                with st.expander("View Raw Output Table"):
+                    st.dataframe(df_res, use_container_width=True)
 
 # -------------------------------------------------------------
 # TAB 2: BATCH CSV ANALYTICS
@@ -177,54 +172,66 @@ with tab2:
         if "review_text" not in df_to_analyze.columns:
             st.error("The CSV file must contain a column named `review_text`.")
         else:
+            rows = []
+            valid_review_count = 0
+
             with st.spinner("Analyzing customer reviews sentence by sentence..."):
-                rows = []
-                for idx, text in df_to_analyze["review_text"].fillna("").items():
-                    r_id = df_to_analyze.loc[idx, "review_id"] if "review_id" in df_to_analyze.columns else idx
-                    for pred in predict_text(str(text), model_bundle):
-                        pred["review_id"] = r_id
+                # enumerate() gives each physical CSV row a unique internal key,
+                # even when the uploaded file contains duplicate review_id values.
+                for row_number, (_, row) in enumerate(df_to_analyze.iterrows(), start=1):
+                    raw_text = row["review_text"]
+                    if pd.isna(raw_text):
+                        continue
+                    review_text = str(raw_text).strip()
+                    if not review_text:
+                        continue
+
+                    valid_review_count += 1
+                    if "review_id" in df_to_analyze.columns and pd.notna(row.get("review_id")):
+                        review_id = row["review_id"]
+                    else:
+                        review_id = row_number
+
+                    for pred in predict_text(review_text, model_bundle):
+                        pred["review_id"] = review_id
+                        pred["_review_row"] = row_number
                         rows.append(pred)
-                
-                out_df = pd.DataFrame(rows)
 
-            if out_df.empty:
-                st.warning("No aspects or sentiments could be identified from the uploaded file.")
+            out_df = pd.DataFrame(rows)
+
+            if valid_review_count == 0:
+                st.warning("The uploaded CSV contains no non-empty review texts.")
+            elif out_df.empty:
+                st.warning("No aspects or sentiments could be identified from the uploaded reviews.")
             else:
-                # Review-level deduplicated aggregations (a review mentions an aspect at most once)
-                review_mentions = out_df.groupby(["review_id", "category"]).size().reset_index()
-                neg_mentions = (
-                    out_df[out_df["sentiment"].isin(["negative", "conflict"])]
-                    .groupby(["review_id", "category"])
-                    .size()
-                    .reset_index()
-                )
+                summary = build_review_level_summary(out_df)
+                summary["negative_rate_pct"] = (
+                    summary["negative_rate"] * 100
+                ).round(1).astype(str) + "%"
 
-                summary = (
-                    review_mentions.groupby("category")
-                    .size()
-                    .rename("total_mentions")
-                    .to_frame()
-                    .join(neg_mentions.groupby("category").size().rename("negative_mentions"), how="left")
-                    .fillna(0)
-                    .reset_index()
-                )
-                summary["negative_mentions"] = summary["negative_mentions"].astype(int)
-                summary["negative_rate"] = (summary["negative_mentions"] / summary["total_mentions"]).round(3)
-                summary["negative_rate_pct"] = (summary["negative_rate"] * 100).round(1).astype(str) + "%"
-                summary = summary.sort_values(by="negative_mentions", ascending=False)
-
-                # High level KPI cards
-                total_reviews = len(df_to_analyze)
-                total_aspect_mentions = len(review_mentions)
+                total_reviews = valid_review_count
+                total_aspect_mentions = int(summary["total_mentions"].sum())
                 total_complaints = int(summary["negative_mentions"].sum())
-                top_complaint = summary.iloc[0]["category"].title() if not summary.empty else "None"
+                top_complaint = (
+                    summary.iloc[0]["category"].title()
+                    if (
+                        not summary.empty
+                        and int(summary.iloc[0]["negative_mentions"]) > 0
+                    )
+                    else "None"
+                )
 
+                # High-level KPI cards
                 st.markdown("### 📌 Executive Summary")
                 kpi1, kpi2, kpi3, kpi4 = st.columns(4)
                 kpi1.metric("Total Reviews Analyzed", total_reviews)
                 kpi2.metric("Aspect Mentions", total_aspect_mentions)
                 kpi3.metric("Total Complaints / Conflicts", total_complaints)
-                kpi4.metric("🚨 Top Priority to Fix", top_complaint, help="Aspect with highest complaint volume")
+                kpi4.metric(
+                    "🚨 Top Priority to Fix",
+                    top_complaint,
+                    help="Aspect with highest complaint volume",
+                )
 
                 st.markdown("---")
 
@@ -237,31 +244,31 @@ with tab2:
                         x=summary["category"],
                         y=summary["total_mentions"],
                         name="Total Mentions",
-                        marker_color="#1E88E5"
+                        marker_color="#1E88E5",
                     ))
                     fig_bar.add_trace(go.Bar(
                         x=summary["category"],
                         y=summary["negative_mentions"],
                         name="Negative/Conflict Mentions",
-                        marker_color="#E53935"
+                        marker_color="#E53935",
                     ))
                     fig_bar.update_layout(
                         barmode="group",
                         xaxis_title="Aspect Category",
                         yaxis_title="Review Count",
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                     )
                     st.plotly_chart(fig_bar, use_container_width=True)
 
                 with col_chart2:
-                    st.markdown("#### 📊 Overall Sentiment Breakdown")
+                    st.markdown("#### 📊 Clause-Level Sentiment Breakdown")
                     sent_counts = out_df["sentiment"].value_counts().reset_index()
                     sent_counts.columns = ["sentiment", "count"]
                     color_map = {
                         "positive": "#4CAF50",
                         "negative": "#F44336",
                         "neutral": "#FFC107",
-                        "conflict": "#9C27B0"
+                        "conflict": "#9C27B0",
                     }
                     fig_pie = px.pie(
                         sent_counts,
@@ -269,47 +276,61 @@ with tab2:
                         values="count",
                         color="sentiment",
                         color_discrete_map=color_map,
-                        hole=0.45
+                        hole=0.45,
                     )
                     st.plotly_chart(fig_pie, use_container_width=True)
 
-                # Tables
+                # Aspect summary table
                 st.markdown("### 📋 Aspect Summary Table")
                 st.dataframe(
                     summary.rename(columns={
                         "category": "Aspect Category",
                         "total_mentions": "Total Reviews Mentioned",
                         "negative_mentions": "Negative / Complaint Reviews",
-                        "negative_rate_pct": "Complaint Rate (%)"
-                    })[["Aspect Category", "Total Reviews Mentioned", "Negative / Complaint Reviews", "Complaint Rate (%)"]],
+                        "negative_rate_pct": "Complaint Rate (%)",
+                    })[[
+                        "Aspect Category",
+                        "Total Reviews Mentioned",
+                        "Negative / Complaint Reviews",
+                        "Complaint Rate (%)",
+                    ]],
                     use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
                 )
 
+                # Supporting clauses are retained individually for traceability.
                 st.markdown("### 🔎 Supporting Complaint Excerpts")
                 selected_cat = st.selectbox(
                     "Filter excerpts by Aspect Category:",
-                    ["All"] + list(summary["category"].unique())
+                    ["All"] + list(summary["category"].unique()),
                 )
-                filtered_complaints = out_df[out_df["sentiment"].isin(["negative", "conflict"])]
+                filtered_complaints = out_df[
+                    out_df["sentiment"].isin(["negative", "conflict"])
+                ].copy()
                 if selected_cat != "All":
-                    filtered_complaints = filtered_complaints[filtered_complaints["category"] == selected_cat]
+                    filtered_complaints = filtered_complaints[
+                        filtered_complaints["category"] == selected_cat
+                    ]
 
+                excerpt_columns = [
+                    "_review_row", "review_id", "category", "sentiment", "clause"
+                ]
                 st.dataframe(
-                    filtered_complaints[["review_id", "category", "sentiment", "sentence"]].rename(columns={
+                    filtered_complaints[excerpt_columns].rename(columns={
+                        "_review_row": "Input Row",
                         "review_id": "Review ID",
                         "category": "Aspect",
                         "sentiment": "Polarity",
-                        "sentence": "Excerpt / Sentence"
+                        "clause": "Supporting Clause",
                     }),
                     use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
                 )
 
-                # Export full analysis
+                export_df = out_df.rename(columns={"_review_row": "input_row"})
                 st.download_button(
                     label="📥 Export Full Analysis to CSV",
-                    data=out_df.to_csv(index=False),
+                    data=export_df.to_csv(index=False),
                     file_name="fixfirst_predictions.csv",
-                    mime="text/csv"
+                    mime="text/csv",
                 )
